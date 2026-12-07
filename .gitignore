@@ -1,0 +1,10 @@
+build/
+dist/
+cache/
+Gesplitst/
+Split/
+__pycache__/
+*.zip
+*.spec
+*.log
+*.bak
