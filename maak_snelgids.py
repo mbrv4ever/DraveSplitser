@@ -30,7 +30,7 @@ h = ParagraphStyle('h', fontName='Helvetica-Bold', fontSize=18, leading=24, text
 b = ParagraphStyle('b', fontName='Helvetica', fontSize=14, leading=18, spaceAfter=4)
 k = ParagraphStyle('k', parent=b, fontSize=11, leading=14, alignment=1, textColor='#555555')
 L = [Image(os.path.join(HERE, 'assets', 'icon_512.png'), 2.6 * cm, 2.6 * cm, hAlign='LEFT'), Paragraph('DraveSplitser - snelgids', t),
-     Paragraph('Versie 1.0. Haal een liedje uit elkaar: de zang, de drums, de bas en de rest. Zo maak je je eigen karaoke-versie, '
+     Paragraph('Versie 1.0.1. Haal een liedje uit elkaar: de zang, de drums, de bas en de rest. Zo maak je je eigen karaoke-versie, '
                'of houd je alleen een schone stem over. Alles gebeurt op je eigen pc, zonder internet.', b)]
 def blok(kop, regels):
     L.append(Paragraph(kop, h))
@@ -47,7 +47,8 @@ blok('3. Kiezen wat je wilt', ['<b>Zonder zang</b>: het liedje zonder stem. Je e
      'Je mag er meer tegelijk aanzetten. Het kost niet meer tijd.'])
 blok('4. Start', ['Klik op <b>Start</b>. De balk loopt vol en je ziet hoe lang het nog duurt.',
      'Een liedje van 3,5 minuut duurt ongeveer <b>2 tot 3 minuten</b>. Op een snelle pc gaat het sneller.',
-     'Wil je stoppen? Klik op <b>Stop</b>.'])
+     'Wil je stoppen? Klik op <b>Stop</b>.',
+     '<b>Sneltoetsen:</b> Enter = Start, Esc = Stop, Ctrl+O = liedje kiezen. Met <b>Tab</b> ga je langs de knoppen: een <b>gele rand</b> laat zien waar je bent.'])
 blok('5. Klaar', ['Je hoort een piepje. Klik op <b>Open de map</b>.',
      'De nieuwe bestanden staan in de map <b>Gesplitst</b>, in de map van de app zelf. Elk liedje krijgt daar een eigen mapje.',
      'Het zijn gewone wav-bestanden. Ze werken in elke muziekspeler, en ook in DraveSound en DraveKaraoke.'])

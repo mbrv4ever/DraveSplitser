@@ -45,3 +45,22 @@ im.save(os.path.join(A, "icon_512.png"))
 im.resize((256, 256), Image.LANCZOS).save(os.path.join(A, "logo_t.png"))
 im.save(os.path.join(A, "icon.ico"), format="ICO", sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
 print("icoon klaar")
+
+# vinkje voor de keuzevakjes (wit, met dikke ronde lijn) en een mapje-icoon in dezelfde stijl
+V = 56 * F
+vk = Image.new("RGBA", (V, V), (0, 0, 0, 0))
+dv = ImageDraw.Draw(vk)
+pts = [(12 * F, 29 * F), (23 * F, 40 * F), (44 * F, 16 * F)]
+dv.line(pts, fill=(255, 255, 255, 255), width=8 * F, joint="curve")
+for x, y in pts:
+    dv.ellipse((x - 4 * F, y - 4 * F, x + 4 * F, y + 4 * F), fill=(255, 255, 255, 255))
+vk.resize((56, 56), Image.LANCZOS).save(os.path.join(A, "vinkje.png"))
+
+M = 64 * F
+mp = Image.new("RGBA", (M, M), (0, 0, 0, 0))
+dm = ImageDraw.Draw(mp)
+kl = (236, 232, 245, 255)
+dm.rounded_rectangle((6 * F, 14 * F, 30 * F, 24 * F), radius=3 * F, fill=kl)                       # lipje
+dm.rounded_rectangle((6 * F, 20 * F, 58 * F, 52 * F), radius=5 * F, outline=kl, width=5 * F)      # map
+mp.resize((64, 64), Image.LANCZOS).save(os.path.join(A, "map.png"))
+print("vinkje en map klaar")

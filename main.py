@@ -28,7 +28,7 @@ os.environ["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
 if os.path.isdir(os.path.join(MODELMAP, "hf", "models--adefossez--HTDemucs")):
     os.environ["HF_HUB_OFFLINE"] = "1"
 
-VERSIE = "1.0"
+VERSIE = "1.0.1"
 DONEER = "https://paypal.me/roger076"
 MAIL = "service@dravenlock.nl"
 
@@ -59,19 +59,22 @@ TX = {
     "titel": ("DraveSplitser", "DraveSplitser"),
     "sub": ("Haal een liedje uit elkaar: zang, drums, bas en de rest.",
             "Take a song apart: vocals, drums, bass and the rest."),
-    "sleep": ("Sleep je liedje hierheen\nof klik op  Kies liedje", "Drag your song here\nor click  Choose song"),
-    "kies": ("📂  Kies liedje", "📂  Choose song"),
+    "sleep": ("Sleep je liedje hierheen", "Drag your song here"),
+    "kies": ("Kies liedje", "Choose song"),
     "wat": ("Wat wil je maken?", "What do you want to make?"),
-    "o1": ("🎤  Zonder zang  (je eigen karaoke)", "🎤  Without vocals  (your own karaoke)"),
-    "o2": ("🥁  Instrumenten los  (zang, drums, bas, rest)", "🥁  Instruments apart  (vocals, drums, bass, rest)"),
-    "o3": ("🗣  Schone stem  (alleen de stem)", "🗣  Clean voice  (vocals only)"),
+    "o1": ("Zonder zang  (je eigen karaoke)", "Without vocals  (your own karaoke)"),
+    "o2": ("Instrumenten los  (zang, drums, bas, rest)", "Instruments apart  (vocals, drums, bass, rest)"),
+    "o3": ("Schone stem  (alleen de stem)", "Clean voice  (vocals only)"),
     "start": ("▶  Start", "▶  Start"),
     "stop": ("■  Stop", "■  Stop"),
-    "open": ("📁  Open de map", "📁  Open folder"),
+    "open": ("Open de map", "Open folder"),
     "info": ("ⓘ  Info", "ⓘ  Info"),
     "doneer": ("♥  Doneer", "♥  Donate"),
     "geen": ("Nog geen liedje gekozen.", "No song chosen yet."),
-    "gekozen": ("Liedje: %s  (%s)", "Song: %s  (%s)"),
+    "gekozen": ("%s  (%s)\nAnder liedje? Sleep het hierheen of kies opnieuw.", "%s  (%s)\nAnother song? Drag it here or choose again."),
+    "tip_start": ("Start  (Enter)", "Start  (Enter)"),
+    "tip_stop": ("Stop  (Esc)", "Stop  (Esc)"),
+    "tip_kies": ("Kies een liedje  (Ctrl+O)", "Choose a song  (Ctrl+O)"),
     "niets_aan": ("Zet minstens één keuze aan.", "Turn on at least one choice."),
     "laden": ("Het oor wordt geladen…", "Loading the model…"),
     "lezen": ("Het liedje wordt gelezen…", "Reading the song…"),
@@ -104,8 +107,8 @@ def T(k):
     return TX[k][0 if NL else 1]
 
 
-from PyQt6.QtCore import Qt, QThread, pyqtSignal, QUrl
-from PyQt6.QtGui import QIcon, QFont, QDesktopServices, QPixmap
+from PyQt6.QtCore import Qt, QThread, pyqtSignal, QUrl, QSize
+from PyQt6.QtGui import QIcon, QFont, QDesktopServices, QPixmap, QKeySequence, QShortcut
 from PyQt6.QtWidgets import (QApplication, QWidget, QLabel, QPushButton, QVBoxLayout, QHBoxLayout, QCheckBox,
                              QFileDialog, QProgressBar, QMessageBox, QFrame)
 
@@ -115,20 +118,26 @@ QLabel#titel { font-size:30px; font-weight:bold; color:#b59cff; }
 QLabel#sub { font-size:17px; color:#c9c1dd; }
 QFrame#sleep { border:3px dashed #4a3d66; border-radius:16px; background:#1d1929; }
 QFrame#sleep[actief="true"] { border-color:#b59cff; background:#251f36; }
-QLabel#sleeptekst { font-size:20px; color:#c9c1dd; background:transparent; }
+QFrame#sleep:focus { border:3px solid #f0c850; }
+QLabel#sleeptekst { font-size:20px; color:#ece8f5; background:transparent; }
 QPushButton { background:#2a2340; border:2px solid #4a3d66; border-radius:12px; padding:12px 20px; font-size:18px; }
 QPushButton:hover { border-color:#b59cff; }
-QPushButton:disabled { color:#6d6585; border-color:#33294a; }
+QPushButton:focus { border:3px solid #f0c850; }
+QPushButton:disabled { color:#a59fbf; border-color:#3d3356; background:#1f1a2d; }
 QPushButton#start { background:#7F77DD; color:#ffffff; font-weight:bold; font-size:21px; border-color:#9d95f0; }
-QPushButton#start:disabled { background:#3a335a; color:#8a82a8; }
+QPushButton#start:focus { border:3px solid #f0c850; }
+QPushButton#start:disabled { background:#2c2645; color:#b3acd0; border-color:#3d3356; }
 QPushButton#klein { font-size:15px; padding:8px 14px; }
 QCheckBox { font-size:19px; spacing:12px; padding:6px; }
 QCheckBox::indicator { width:28px; height:28px; border:2px solid #7F77DD; border-radius:6px; background:#1d1929; }
-QCheckBox::indicator:checked { background:#7F77DD; }
+QCheckBox::indicator:checked { background:#7F77DD; image:url(VINKJE_PAD); }
+QCheckBox:focus { border:2px solid #f0c850; border-radius:8px; }
+QCheckBox:disabled { color:#a59fbf; }
 QProgressBar { border:2px solid #4a3d66; border-radius:10px; text-align:center; height:30px; font-size:16px; background:#1d1929; }
 QProgressBar::chunk { background:#7F77DD; border-radius:8px; }
 QLabel#status { font-size:18px; color:#ece8f5; }
 """
+STIJL = STIJL.replace("VINKJE_PAD", os.path.join(HERE, "assets", "vinkje.png").replace("\\", "/"))
 
 
 def nette_tijd(s):
@@ -245,12 +254,28 @@ class Sleepvak(QFrame):
         self.venster = venster
         self.setObjectName("sleep")
         self.setAcceptDrops(True)
-        self.setMinimumHeight(150)
+        self.setMinimumHeight(170)
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         lay = QVBoxLayout(self)
         self.tekst = QLabel(T("sleep"))
         self.tekst.setObjectName("sleeptekst")
         self.tekst.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.tekst.setWordWrap(True)
         lay.addWidget(self.tekst)
+        self.knop = QPushButton("  " + T("kies"))
+        self.knop.setToolTip(T("tip_kies"))
+        mp = os.path.join(HERE, "assets", "map.png")
+        if os.path.exists(mp):
+            self.knop.setIcon(QIcon(mp)); self.knop.setIconSize(QSize(26, 26))
+        self.knop.clicked.connect(venster.kies)
+        rij = QHBoxLayout(); rij.addStretch(1); rij.addWidget(self.knop); rij.addStretch(1)
+        lay.addLayout(rij)
+
+    def keyPressEvent(self, e):
+        if e.key() in (Qt.Key.Key_Space, Qt.Key.Key_Return, Qt.Key.Key_Enter):
+            self.venster.kies()
+        else:
+            super().keyPressEvent(e)
 
     def _actief(self, aan):
         self.setProperty("actief", "true" if aan else "false")
@@ -285,7 +310,7 @@ class Venster(QWidget):
         if os.path.exists(ico):
             self.setWindowIcon(QIcon(ico))
         self.setStyleSheet(STIJL)
-        self.resize(760, 760)
+        self.resize(760, 720)
         self.pad = None
         self.werker = None
         self.uitmap = None
@@ -309,12 +334,7 @@ class Venster(QWidget):
 
         self.sleep = Sleepvak(self)
         lay.addWidget(self.sleep)
-        rij = QHBoxLayout()
-        b = QPushButton(T("kies")); b.clicked.connect(self.kies)
-        rij.addWidget(b)
-        self.lied = QLabel(T("geen")); self.lied.setObjectName("status"); self.lied.setWordWrap(True)
-        rij.addWidget(self.lied, 1)
-        lay.addLayout(rij)
+        self.lied = self.sleep.tekst          # de naam van het gekozen liedje staat in het vak zelf
 
         w = QLabel(T("wat")); w.setObjectName("sub")
         lay.addWidget(w)
@@ -327,8 +347,13 @@ class Venster(QWidget):
         rij2 = QHBoxLayout()
         self.bstart = QPushButton(T("start")); self.bstart.setObjectName("start"); self.bstart.setEnabled(False)
         self.bstart.clicked.connect(self.start)
+        self.bstart.setToolTip(T("tip_start"))
         self.bstop = QPushButton(T("stop")); self.bstop.setEnabled(False); self.bstop.clicked.connect(self.stop)
-        self.bopen = QPushButton(T("open")); self.bopen.setEnabled(False); self.bopen.clicked.connect(self.open_map)
+        self.bstop.setToolTip(T("tip_stop"))
+        self.bopen = QPushButton("  " + T("open")); self.bopen.setEnabled(False); self.bopen.clicked.connect(self.open_map)
+        mp = os.path.join(HERE, "assets", "map.png")
+        if os.path.exists(mp):
+            self.bopen.setIcon(QIcon(mp)); self.bopen.setIconSize(QSize(26, 26))
         rij2.addWidget(self.bstart, 2); rij2.addWidget(self.bstop, 1); rij2.addWidget(self.bopen, 2)
         lay.addLayout(rij2)
 
@@ -336,7 +361,7 @@ class Venster(QWidget):
         lay.addWidget(self.balk)
         self.status = QLabel(""); self.status.setObjectName("status"); self.status.setWordWrap(True)
         lay.addWidget(self.status)
-        lay.addStretch(1)
+        lay.addSpacing(6)
 
         onder = QHBoxLayout()
         for k, f in (("snelgids", self.snelgids), ("info", self.info), ("doneer", lambda: webbrowser.open(DONEER))):
@@ -344,6 +369,18 @@ class Venster(QWidget):
             onder.addWidget(bb)
         onder.addStretch(1)
         lay.addLayout(onder)
+        lay.addStretch(1)
+
+        # sneltoetsen
+        QShortcut(QKeySequence("Ctrl+O"), self, self.kies)
+        for k in ("Return", "Enter"):
+            QShortcut(QKeySequence(k), self, self._enter)
+        QShortcut(QKeySequence("Esc"), self, self.stop)
+        self.sleep.setFocus()
+
+    def _enter(self):
+        if self.bstart.isEnabled():
+            self.start()
 
     def kies(self):
         if self.werker:
@@ -402,7 +439,11 @@ class Venster(QWidget):
     def _klaar(self, uitmap, opmerking=""):
         self.uitmap = uitmap
         self.balk.setValue(100)
-        self.status.setText(T("klaar") % uitmap + ("\n\n" + opmerking if opmerking else ""))
+        try:
+            kort = os.path.relpath(uitmap, HERE)
+        except ValueError:
+            kort = uitmap
+        self.status.setText(T("klaar") % kort + ("\n\n" + opmerking if opmerking else ""))
         self._klaar_knoppen()
         self.bopen.setEnabled(True)
         QApplication.beep()
