@@ -5,6 +5,8 @@ Sleep een liedje erin (mp3, wav, flac, ogg) en kies:
   1. Zonder zang      -> je eigen karaoke-versie
   2. Instrumenten los -> zang, drums, bas en de rest, elk een eigen bestand
   3. Schone stem      -> alleen de stem, zonder muziek
+  4. Songtekst        -> de woorden met tijden (.srt ondertitels en .lrc voor karaoke)
+  5. Samples          -> loops van 4 maten in het originele tempo, klaar voor DraveSound
 Het werk doet Demucs (van Meta, MIT-licentie), offline op de processor.
 Alles blijft in de map van de app (cache\\) en naast je liedje. Niets gaat naar internet.
 """
@@ -25,10 +27,12 @@ os.environ["TORCH_HOME"] = MODELMAP
 os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
 os.environ["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
 # Staat het model er al? Dan helemaal offline: niet eens even bij Hugging Face aankloppen
-if os.path.isdir(os.path.join(MODELMAP, "hf", "models--adefossez--HTDemucs")):
+# (alleen als ook het spraakmodel voor de songtekst er al is, anders kan dat niet meer gedownload worden)
+if os.path.isdir(os.path.join(MODELMAP, "hf", "models--adefossez--HTDemucs")) and \
+        os.path.isdir(os.path.join(MODELMAP, "hf", "models--Systran--faster-whisper-small", "snapshots")):
     os.environ["HF_HUB_OFFLINE"] = "1"
 
-VERSIE = "1.0.1"
+VERSIE = "1.1.0"
 DONEER = "https://paypal.me/roger076"
 MAIL = "service@dravenlock.nl"
 
@@ -65,6 +69,17 @@ TX = {
     "o1": ("Zonder zang  (je eigen karaoke)", "Without vocals  (your own karaoke)"),
     "o2": ("Instrumenten los  (zang, drums, bas, rest)", "Instruments apart  (vocals, drums, bass, rest)"),
     "o3": ("Schone stem  (alleen de stem)", "Clean voice  (vocals only)"),
+    "o4": ("Songtekst met tijden  (ondertitels + karaoke)", "Lyrics with timing  (subtitles + karaoke)"),
+    "o5": ("Samples voor DraveSound  (loops van 4 maten)", "Samples for DraveSound  (4-bar loops)"),
+    "download": ("Het spraakmodel wordt gedownload (eenmalig, ongeveer 470 MB)…",
+                 "Downloading the speech model (once, about 470 MB)…"),
+    "luisteren": ("De songtekst wordt uitgeschreven… (dit duurt even)", "Writing out the lyrics… (this takes a while)"),
+    "knippen": ("Samples knippen…", "Cutting samples…"),
+    "res_tekst": ("Songtekst: %d regels (taal: %s)", "Lyrics: %d lines (language: %s)"),
+    "geen_tekst": ("Songtekst: geen woorden gevonden.", "Lyrics: no words found."),
+    "res_samples": ("Samples: %d loops in de map 'samples' (tempo %s BPM)", "Samples: %d loops in the 'samples' folder (tempo %s BPM)"),
+    "geen_spraakmodel": ("Het spraakmodel voor de songtekst kon niet worden gedownload. Zet internet aan en probeer opnieuw (één keer, ongeveer 470 MB).",
+                         "The speech model for the lyrics could not be downloaded. Connect to the internet and try again (once, about 470 MB)."),
     "start": ("▶  Start", "▶  Start"),
     "stop": ("■  Stop", "■  Stop"),
     "open": ("Open de map", "Open folder"),
@@ -150,9 +165,10 @@ class Werker(QThread):
     klaar = pyqtSignal(str, str)
     fout = pyqtSignal(str)
 
-    def __init__(self, pad, karaoke, los, stem):
+    def __init__(self, pad, karaoke, los, stem, tekst=False, samp=False):
         super().__init__()
         self.pad, self.karaoke, self.los, self.stem = pad, karaoke, los, stem
+        self.tekst, self.samp = tekst, samp
         self._stop = False
 
     def stop(self):
@@ -239,8 +255,33 @@ class Werker(QThread):
                 return float(t.pow(2).mean().sqrt())
             zang_s = sterkte(bronnen[namen.index("vocals")])
             muziek_s = sterkte(sum(bronnen[i] for i, n in enumerate(namen) if n != "vocals"))
-            opmerking = T("weinig_zang") if muziek_s > 0 and zang_s < 0.15 * muziek_s else ""
-            self.klaar.emit(uitmap, opmerking)
+            weinig = muziek_s > 0 and zang_s < 0.15 * muziek_s
+            extra_regels = []
+            if self.samp:
+                import extra
+                self.voortgang.emit(-1, T("knippen"))
+                bpm, n = extra.samples(bronnen, namen, nl_naam, sr_uit, uitmap, basis,
+                                       lambda p, a: sf.write(p, np.clip(a, -0.999, 0.999), sr_uit, subtype="PCM_16"),
+                                       lambda: self._stop)
+                extra_regels.append(T("res_samples") % (n, ("%g" % bpm).replace(".", ",") if NL else "%g" % bpm))
+            if self.tekst:
+                import extra
+                def melding(k):
+                    self.voortgang.emit(-1, T(k))
+                try:
+                    n, taal = extra.songtekst(bronnen[namen.index("vocals")], sr_uit, MODELMAP, uitmap, basis,
+                                              os.path.basename(self.pad), melding, lambda: self._stop)
+                except KeyboardInterrupt:
+                    raise
+                except Exception:
+                    log_fout("songtekst: " + traceback.format_exc())
+                    if extra.whisper_pad(MODELMAP) is None:
+                        raise RuntimeError(T("geen_spraakmodel"))
+                    raise
+                extra_regels.append(T("res_tekst") % (n, taal) if n else T("geen_tekst"))
+            if weinig:
+                extra_regels.append(T("weinig_zang"))
+            self.klaar.emit(uitmap, "\n".join(extra_regels))
         except KeyboardInterrupt:
             self.fout.emit("__stop__")
         except Exception as e:
@@ -310,7 +351,7 @@ class Venster(QWidget):
         if os.path.exists(ico):
             self.setWindowIcon(QIcon(ico))
         self.setStyleSheet(STIJL)
-        self.resize(760, 720)
+        self.resize(780, 820)
         self.pad = None
         self.werker = None
         self.uitmap = None
@@ -341,7 +382,10 @@ class Venster(QWidget):
         self.c1 = QCheckBox(T("o1")); self.c1.setChecked(True)
         self.c2 = QCheckBox(T("o2"))
         self.c3 = QCheckBox(T("o3")); self.c3.setChecked(True)
-        for c in (self.c1, self.c2, self.c3):
+        self.c4 = QCheckBox(T("o4"))
+        self.c5 = QCheckBox(T("o5"))
+        self.keuzes = (self.c1, self.c2, self.c3, self.c4, self.c5)
+        for c in self.keuzes:
             lay.addWidget(c)
 
         rij2 = QHBoxLayout()
@@ -409,15 +453,16 @@ class Venster(QWidget):
     def start(self):
         if not self.pad:
             return
-        if not (self.c1.isChecked() or self.c2.isChecked() or self.c3.isChecked()):
+        if not any(c.isChecked() for c in self.keuzes):
             self.status.setText(T("niets_aan"))
             return
-        self.werker = Werker(self.pad, self.c1.isChecked(), self.c2.isChecked(), self.c3.isChecked())
+        self.werker = Werker(self.pad, self.c1.isChecked(), self.c2.isChecked(), self.c3.isChecked(),
+                             self.c4.isChecked(), self.c5.isChecked())
         self.werker.voortgang.connect(self._voortgang)
         self.werker.klaar.connect(self._klaar)
         self.werker.fout.connect(self._fout)
         self.bstart.setEnabled(False); self.bstop.setEnabled(True); self.bopen.setEnabled(False)
-        for c in (self.c1, self.c2, self.c3):
+        for c in self.keuzes:
             c.setEnabled(False)
         self.werker.start()
 
@@ -427,17 +472,22 @@ class Venster(QWidget):
             self.bstop.setEnabled(False)
 
     def _voortgang(self, pct, tekst):
-        self.balk.setValue(pct)
+        if pct < 0:                          # bezig, maar zonder procent (songtekst, samples)
+            self.balk.setRange(0, 0)
+        else:
+            self.balk.setRange(0, 100)
+            self.balk.setValue(pct)
         self.status.setText(tekst)
 
     def _klaar_knoppen(self):
         self.werker = None
         self.bstart.setEnabled(bool(self.pad)); self.bstop.setEnabled(False)
-        for c in (self.c1, self.c2, self.c3):
+        for c in self.keuzes:
             c.setEnabled(True)
 
     def _klaar(self, uitmap, opmerking=""):
         self.uitmap = uitmap
+        self.balk.setRange(0, 100)
         self.balk.setValue(100)
         try:
             kort = os.path.relpath(uitmap, HERE)
@@ -449,6 +499,7 @@ class Venster(QWidget):
         QApplication.beep()
 
     def _fout(self, tekst):
+        self.balk.setRange(0, 100)
         self.balk.setValue(0)
         self.status.setText(T("gestopt") if tekst == "__stop__" else tekst)
         self._klaar_knoppen()
@@ -476,7 +527,7 @@ def zelftest(pad):
     """Stille test van de exe zelf (geen venster): DraveSplitser.exe --zelftest liedje.wav -> cache\\zelftest.txt"""
     app = QApplication(sys.argv)
     uit = []
-    w = Werker(pad, True, True, True)
+    w = Werker(pad, True, True, True, True, True)
     w.klaar.connect(lambda m, o: (uit.append("KLAAR " + m + (" | " + o if o else "")), app.quit()))
     w.fout.connect(lambda f: (uit.append("FOUT " + f), app.quit()))
     w.start()

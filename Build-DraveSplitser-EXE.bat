@@ -2,7 +2,7 @@
 title DraveSplitser - EXE bouwen
 cd /d "%~dp0"
 set "PY=py -3.12"
-%PY% -c "import torch, demucs, PyQt6, soundfile, PyInstaller, PIL" || goto mislukt
+%PY% -c "import torch, demucs, PyQt6, soundfile, PyInstaller, PIL, faster_whisper" || goto mislukt
 %PY% make_icon.py || goto mislukt
 rem gesplitste liedjes van de gebruiker bewaren tijdens het bouwen (PyInstaller wist dist)
 if exist "dist\DraveSplitser\Gesplitst" (
@@ -14,6 +14,7 @@ if exist "dist\DraveSplitser\Gesplitst" (
 if exist "dist\DraveSplitser\cache\modellen" move "dist\DraveSplitser\cache\modellen" "_bewaar_modellen" >nul || goto mislukt
 %PY% -m PyInstaller --noconfirm --clean --windowed --onedir --name DraveSplitser --icon assets\icon.ico ^
   --collect-data demucs --collect-all soundfile --hidden-import julius ^
+  --collect-all faster_whisper --collect-all ctranslate2 --collect-all onnxruntime --collect-data av --hidden-import extra ^
   --exclude-module torchaudio --exclude-module torchvision --exclude-module matplotlib --exclude-module tkinter ^
   --exclude-module PyQt6.QtWebEngineCore --exclude-module PyQt6.QtWebEngineWidgets --exclude-module PyQt6.QtQml ^
   --exclude-module PyQt6.QtQuick --exclude-module IPython --exclude-module pandas main.py
